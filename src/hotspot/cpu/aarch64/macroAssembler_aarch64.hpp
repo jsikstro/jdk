@@ -128,6 +128,14 @@ class MacroAssembler: public Assembler {
  public:
   MacroAssembler(CodeBuffer* code) : Assembler(code) {}
 
+  void emit_entry_barrier_guard(Label& guard) {
+    precond(guard.is_used());
+
+    align(4);
+    bind(guard);
+    emit_int32(0);
+  }
+
  // These routines should emit JVMTI PopFrame and ForceEarlyReturn handling code.
  // The implementation is only non-empty for the InterpreterMacroAssembler,
  // as only the interpreter handles PopFrame and ForceEarlyReturn requests.

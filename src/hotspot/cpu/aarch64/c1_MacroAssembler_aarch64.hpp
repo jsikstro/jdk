@@ -113,4 +113,15 @@ using MacroAssembler::null_check;
 
   void load_parameter(int offset_in_words, Register reg);
 
+  int scalarized_entry(const CompiledEntrySignature* ces, int frame_size_in_bytes, int bang_size_in_bytes,
+                       int sp_offset_for_orig_pc, Label& verified_value_entry_label, bool is_value_ro_entry,
+                       bool for_native_wrapper = false) {
+    // Call the general implementation with a reference to the entry barrier guard,
+    // which is AArch64-specific
+    return MacroAssembler::scalarized_entry(ces, frame_size_in_bytes, bang_size_in_bytes,
+                                            sp_offset_for_orig_pc, verified_value_entry_label,
+                                            is_value_ro_entry, for_native_wrapper,
+                                            Compilation::current()->entry_barrier_guard());
+  }
+
 #endif // CPU_AARCH64_C1_MACROASSEMBLER_AARCH64_HPP

@@ -1968,6 +1968,8 @@ public:
 
 
  public:
+  void emit_entry_barrier_guard(Label&) {}
+
   // Value type specific methods
   #include "asm/macroAssembler_common.hpp"
 

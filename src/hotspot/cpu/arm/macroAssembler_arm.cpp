@@ -1926,6 +1926,6 @@ VMReg MacroAssembler::spill_reg_for(VMReg reg) {
 int MacroAssembler::scalarized_entry(const CompiledEntrySignature* ces, int frame_size_in_bytes,
                                      int bang_size_in_bytes, int sp_offset_for_orig_pc,
                                      Label& verified_value_entry_label, bool is_value_ro_entry,
-                                     bool for_native_wrapper) {
+                                     bool for_native_wrapper, Label* entry_barrier_guard) {
   Unimplemented();
 }

@@ -133,6 +133,7 @@ class Label {
 
   bool is_bound() const    { return _loc >=  0; }
   bool is_unbound() const  { return _loc == -1 && _patch_index > 0; }
+  bool is_used() const     { return !is_unused(); }
   bool is_unused() const   { return _loc == -1 && _patch_index == 0; }
 
   // The label will be bound to a location near its users. Users can

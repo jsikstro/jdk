@@ -1087,6 +1087,8 @@ public:
   static int ic_check_size();
   int ic_check(int end_alignment);
 
+  void emit_entry_barrier_guard(Label&) {}
+
   // Value type specific methods
   #include "asm/macroAssembler_common.hpp"
 

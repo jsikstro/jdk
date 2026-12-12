@@ -2181,7 +2181,7 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
 
   Label verified_value_entry;
   CodeOffsets offsets;
-  emit_std_entries(masm, method, oop_maps, stack_size, receiver, verified_value_entry, offsets);
+  emit_std_entries(masm, method, oop_maps, stack_size, receiver, verified_value_entry, offsets, nullptr);
 
   if (method->needs_clinit_barrier()) {
     assert(VM_Version::supports_fast_class_init_checks(), "sanity");
@@ -2746,7 +2746,7 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
   return nm;
 }
 
-void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& method, OopMapSet* oop_maps, int stack_size, Register receiver, Label& verified_value_entry, CodeOffsets& offsets) {
+void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& method, OopMapSet* oop_maps, int stack_size, Register receiver, Label& verified_value_entry, CodeOffsets& offsets, Label* entry_barrier_guard) {
   if (method()->has_scalarized_args()) {
     assert(ValueTypePassFieldsAsArgs, "must be");
     CompiledEntrySignature ces(method());

@@ -404,6 +404,8 @@ class MacroAssembler: public Assembler {
                           Register Rmethod_toc = noreg,
                           bool scratch_emit = false);
 
+  void emit_entry_barrier_guard(Label&) {}
+
   // Value type specific methods
 #include "asm/macroAssembler_common.hpp"
 

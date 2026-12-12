@@ -117,10 +117,11 @@ LIR_Assembler::LIR_Assembler(Compilation* c):
 
 
 LIR_Assembler::~LIR_Assembler() {
-  // The unwind handler label may be unnbound if this destructor is invoked because of a bail-out.
-  // Reset it here to avoid an assertion.
+  // The labels may be used but not bound if this destructor is invoked because
+  // of a bail-out. Reset the labels here to avoid assertions.
   _unwind_handler_entry.reset();
   _verified_value_entry.reset();
+  _compilation->entry_barrier_guard()->reset();
 }
 
 

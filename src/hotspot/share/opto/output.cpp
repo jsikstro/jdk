@@ -209,6 +209,7 @@ public:
 PhaseOutput::PhaseOutput()
   : Phase(Phase::Output),
     _code_buffer("Compile::Fill_buffer"),
+    _entry_barrier_guard(),
     _first_block_size(0),
     _handler_table(),
     _inc_table(),
@@ -382,9 +383,10 @@ void PhaseOutput::Output() {
   C2_MacroAssembler masm(cb);
   fill_buffer(&masm, blk_starts);
   if (C->failing()) {
-    // If we bailed out during matching, not all nodes were visited and the
-    // label might be in inconsistent state (used but not bound). Reset it.
+    // If we bailed out during matching, not all nodes were visited and labels
+    // might be in an inconsistent state (used but not bound). Reset them.
     verified_entry.reset();
+    _entry_barrier_guard.reset();
   }
 }
 
@@ -1919,6 +1921,13 @@ void PhaseOutput::fill_buffer(C2_MacroAssembler* masm, uint* blk_starts) {
   assert(masm->inst_mark() == nullptr, "should be.");
   _stub_list.emit(*masm);
   if (C->failing())  return;
+
+  // Emit the out-of-line nmethod entry barrier guard, if it is used. We do this
+  // right after emitting the code stubs, so that the guard is placed right at
+  // the end of the code buffer.
+  if (_entry_barrier_guard.is_used()) {
+    masm->emit_entry_barrier_guard(_entry_barrier_guard);
+  }
 
 #ifndef PRODUCT
   // Information on the size of the method, without the extraneous code

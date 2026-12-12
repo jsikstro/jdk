@@ -23,6 +23,7 @@
  *
  */
 
+#include "c1/c1_Compilation.hpp"
 #include "c1/c1_MacroAssembler.hpp"
 #include "c1/c1_Runtime1.hpp"
 #include "gc/shared/barrierSetAssembler.hpp"
@@ -262,7 +263,8 @@ void C1_MacroAssembler::build_frame(int frame_size_in_bytes, int bang_size_in_by
 
   // Insert nmethod entry barrier into frame.
   BarrierSetAssembler* bs = BarrierSet::barrier_set()->barrier_set_assembler();
-  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, nullptr /* guard */);
+  Label* const entry_barrier_guard = Compilation::current()->entry_barrier_guard();
+  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, entry_barrier_guard);
 
   if (verified_value_entry_label != nullptr) {
     // Jump here from the scalarized entry points that already created the frame.

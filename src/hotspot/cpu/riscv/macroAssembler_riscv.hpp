@@ -1937,6 +1937,8 @@ public:
   static void set_membar_kind(address addr, uint32_t order_kind);
 
  public:
+  void emit_entry_barrier_guard(Label&) {}
+
   // Value type specific methods
   #include "asm/macroAssembler_common.hpp"
 };

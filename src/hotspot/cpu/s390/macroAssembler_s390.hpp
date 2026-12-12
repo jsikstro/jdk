@@ -1157,6 +1157,8 @@ class MacroAssembler: public Assembler {
 
   void profile_receiver_type(Register recv, Register mdp, int mdp_offset, Register tmp1);
 
+  void emit_entry_barrier_guard(Label&) {}
+
   // Value type specific methods
   #include "asm/macroAssembler_common.hpp"
 };

@@ -85,7 +85,7 @@ public:
 // We move non-hot code of the nmethod entry barrier to an out-of-line stub
 class C2EntryBarrierStub: public C2CodeStub {
 private:
-  Label _guard; // Used on AArch64 and RISCV
+  Label _guard; // Used on RISCV
 
 public:
   C2EntryBarrierStub() : C2CodeStub(),

@@ -73,6 +73,7 @@ class PhaseOutput : public Phase {
 private:
   // Instruction bits passed off to the VM
   CodeBuffer             _code_buffer;           // Where the code is assembled
+  Label                  _entry_barrier_guard;
   int                    _first_block_size;      // Size of unvalidated entry point code / OSR poison code
   ExceptionHandlerTable  _handler_table;         // Table of native-code exception handlers
   ImplicitExceptionTable _inc_table;             // Table of implicit null checks in native code
@@ -161,6 +162,7 @@ public:
 
   // Instruction bits passed off to the VM
   CodeBuffer*       code_buffer()               { return &_code_buffer; }
+  Label*            entry_barrier_guard()       { return &_entry_barrier_guard; }
   int               first_block_size()          { return _first_block_size; }
   void              set_frame_complete(int off) { if (!in_scratch_emit_size()) { _code_offsets.set_value(CodeOffsets::Frame_Complete, off); } }
   ExceptionHandlerTable*  handler_table()       { return &_handler_table; }

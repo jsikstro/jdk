@@ -1806,18 +1806,16 @@ void MachPrologNode::format(PhaseRegAlloc *ra_, outputStream *st) const {
     st->print("sub  sp, sp, rscratch1");
   }
   if (C->stub_function() == nullptr) {
-    st->print("\n\t");
     st->print("ldr  rscratch1, [guard]\n\t");
-    st->print("dmb ishld\n\t");
+    st->print("lea  rscratch2, [patching_epoch] (constructed with multiple insns)\n\t");
+    st->print("");
+    st->print("orr  rscratch1, rscratch2, lsr #32\n\t");
+    st->print("ldr  rscratch2, [rscratch2]\n\t");
+    st->print("orr  rscratch1, rscratch1, rscratch2, lsl #32\n\t");
+    st->print("");
     st->print("ldr  rscratch2, [rthread, #thread_disarmed_guard_value_offset]\n\t");
     st->print("cmp  rscratch1, rscratch2\n\t");
-    st->print("b.eq skip");
-    st->print("\n\t");
-    st->print("blr #nmethod_entry_barrier_stub\n\t");
-    st->print("b skip\n\t");
-    st->print("guard: int\n\t");
-    st->print("\n\t");
-    st->print("skip:\n\t");
+    st->print("b.ne #nmethod_entry_barrier_stub\n\t");
   }
 }
 #endif
@@ -2214,6 +2212,7 @@ void MachVEPNode::format(PhaseRegAlloc* ra_, outputStream* st) const
     st->print_cr("\t load_class");
   } else {
     st->print_cr("\t unpack_value_arg");
+    st->print_cr("\t entry barrier");
   }
 }
 #endif

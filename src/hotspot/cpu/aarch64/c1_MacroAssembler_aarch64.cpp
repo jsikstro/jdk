@@ -23,6 +23,7 @@
  *
  */
 
+#include "c1/c1_Compilation.hpp"
 #include "c1/c1_MacroAssembler.hpp"
 #include "c1/c1_Runtime1.hpp"
 #include "gc/shared/barrierSetAssembler.hpp"
@@ -249,6 +250,10 @@ void C1_MacroAssembler::allocate_array(Register obj, Register len, Register t1, 
   verify_oop(obj);
 }
 
+Label* C1_MacroAssembler::entry_barrier_guard() {
+  return Compilation::current()->entry_barrier_guard();
+}
+
 void C1_MacroAssembler::build_frame(int frame_size_in_bytes, int bang_size_in_bytes,
                                     int sp_offset_for_orig_pc,
                                     bool has_scalarized_args,
@@ -262,7 +267,7 @@ void C1_MacroAssembler::build_frame(int frame_size_in_bytes, int bang_size_in_by
 
   // Insert nmethod entry barrier into frame.
   BarrierSetAssembler* bs = BarrierSet::barrier_set()->barrier_set_assembler();
-  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, nullptr /* guard */);
+  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, entry_barrier_guard());
 
   if (verified_value_entry_label != nullptr) {
     // Jump here from the scalarized entry points that already created the frame.
@@ -270,6 +275,13 @@ void C1_MacroAssembler::build_frame(int frame_size_in_bytes, int bang_size_in_by
   }
 }
 
+// The caller of the OSR entry point (the interpreter) has already run the
+// nmethod entry barrier, so the OSR frame is built without one.
+void C1_MacroAssembler::build_osr_frame(int frame_size_in_bytes, int bang_size_in_bytes) {
+  assert(bang_size_in_bytes >= frame_size_in_bytes, "stack bang size incorrect");
+  generate_stack_overflow_check(bang_size_in_bytes);
+  build_c1_frame_helper(frame_size_in_bytes, 0 /* sp_offset_for_orig_pc */, false /* reset_orig_pc */);
+}
 
 void C1_MacroAssembler::verified_entry(bool breakAtEntry) {
   // If we have to make this method not-entrant we'll overwrite its

@@ -34,156 +34,89 @@
 #include "runtime/javaThread.hpp"
 #include "runtime/registerMap.hpp"
 #include "runtime/sharedRuntime.hpp"
-#include "utilities/align.hpp"
 #include "utilities/debug.hpp"
-#include "utilities/formatBuffer.hpp"
 
-static int slow_path_size(nmethod* nm) {
-  // The slow path code is out of line with C2
-  return nm->is_compiled_by_c2() ? 0 : 6;
+// The number of instructions reported by the two methods below should match the
+// number of instructions emitted by BarrierSetAssembler::nmethod_entry_barrier()
+// for the different compilers and GC-types
+
+static int barrier_slow_path_insns(nmethod* nm) {
+  switch (nm->compiler_type()) {
+    case CompilerType::compiler_none:
+    case CompilerType::compiler_c1:
+      // Native wrappers and C1-compiled nmethods store the non-hot part of the
+      // barrier inline, and the guard out-of-line
+      return 4;
+    case CompilerType::compiler_c2:
+      // C2-compiled nmethods stores the non-hot part of the barrier and the guard
+      // out-of-line
+      return 0;
+    default:
+      ShouldNotReachHere();
+  }
 }
 
-// This is the offset of the entry barrier relative to where the frame is completed.
-// If any code changes between the end of the verified entry where the entry
-// barrier resides, and the completion of the frame, then
-// NativeNMethodCmpBarrier::verify() will immediately complain when it does
-// not find the expected native instruction at this offset, which needs updating.
-// Note that this offset is invariant of PreserveFramePointer.
-static int entry_barrier_offset(nmethod* nm) {
-  BarrierSetAssembler* bs_asm = BarrierSet::barrier_set()->barrier_set_assembler();
+static int barrier_prelude_inline_insns() {
+  BarrierSetAssembler* const bs_asm = BarrierSet::barrier_set()->barrier_set_assembler();
   switch (bs_asm->nmethod_patching_type()) {
   case NMethodPatchingType::stw_instruction_and_data_patch:
-    return -4 * (4 + slow_path_size(nm));
+    return 4;
   case NMethodPatchingType::conc_instruction_and_data_patch:
-    return -4 * (10 + slow_path_size(nm));
+    return 10;
+  default:
+    ShouldNotReachHere();
   }
-  ShouldNotReachHere();
-  return 0;
 }
 
-static int* decode_guard_from_instruction(nmethod* nm, address& instruction) {
-  int* result = reinterpret_cast<int*>(MacroAssembler::target_addr_for_insn(instruction));
+// The offset of the entry barrier relative to where the frame is completed.
+//
+// If any code changes between the end of the verified entry where the entry
+// barrier resides and the completion of the frame, then the verification in
+// NativeNMethodEntryBarrier will complain that it has not found the expected
+// native instruction. Note that this offset is invariant of PreserveFramePointer.
+static int entry_barrier_offset(nmethod* nm) {
+  const int insns = barrier_slow_path_insns(nm);
+  const int barrier_inline_insns = barrier_prelude_inline_insns();
+
+  return -NativeInstruction::instruction_size * (barrier_inline_insns + insns);
+}
+
+static uint32_t* decode_guard_address_from_guard_load_insn(nmethod* nm, address guard_load_insn) {
+  uint32_t* const result = reinterpret_cast<uint32_t*>(MacroAssembler::target_addr_for_insn(guard_load_insn));
   assert(nm->insts_contains(reinterpret_cast<address>(result)) ||
          nm->stub_contains(reinterpret_cast<address>(result)),
          "guard must be in nmethod code");
   return result;
 }
 
-// The NativeNMethodBarrier class encapsulates up to three entrypoints and handles their
-// arming/verification.
-// An entrypoint is defined as a tuple of <instr. address, guard address>:
-// * The instr. address corresponds to the ldr of the guard value of that entrypoint.
-// * The guard address is the address where the guard value of that entrypoint resides.
-//
-// Each nmethod has at least one entrypoint. The default must always be well-defined
-// (neither instruction nor guard are nullptr).
-//
-// When using the scalarized calling convention, up to two additional (verified) entrypoints,
-// alt1 and alt2 can be present. The meaning of these depends on who compiled the nmethod.
-//
-// The mapping of C1-compiled methods (scalarization used) looks as follows:
-// * alt1: verified entry point
-// * alt2 (optional): verified value ro entry point
-//
-// The mapping of C2-compiled methods (scalarization used) looks as follows:
-// * alt1: verified value entry point
-// * alt2 (optional): verified value ro entry point
-//
-// In other scenarios, neither alt1 nor alt2 are defined.
-class NativeNMethodBarrier {
- private:
-  // The addresses of the instructions that act as the guards.
-  address _default_entry_instruction;
-  address _verified_alt1_instruction;
-  address _verified_alt2_instruction;
-  // Pointers representing the actual guard values themselves.
-  int* _default_entry_guard;
-  int* _verified_alt1_guard;
-  int* _verified_alt2_guard;
-
- public:
-  NativeNMethodBarrier(nmethod* nm) :
-    _default_entry_instruction(nullptr),
-    _verified_alt1_instruction(nullptr),
-    _verified_alt2_instruction(nullptr),
-    _default_entry_guard(nullptr),
-    _verified_alt1_guard(nullptr),
-    _verified_alt2_guard(nullptr)
-  {
-    // The default entry point has a known address. The guard address can be
-    // decoded from the literal in the instruction. Verification will confirm
-    // that this instruction corresponds to a load.
-    _default_entry_instruction = nm->code_begin() + nm->frame_complete_offset() + entry_barrier_offset(nm);
-    _default_entry_guard = decode_guard_from_instruction(nm, _default_entry_instruction);
-
-    // If the nmethod has scalarized arguments, then there are more entry
-    // points, each with their own nmethod entry barrier.
-    if (!nm->is_osr_method() && nm->method()->has_scalarized_args()) {
-      assert(nm->verified_entry_point() != nm->verified_value_entry_point(), "scalarized entry point not found");
-      address method_body = (nm->is_compiled_by_c1() || nm->is_native_method()) ? nm->verified_value_entry_point() : nm->verified_entry_point();
-      int barrier_offset = _default_entry_instruction - method_body;
-
-      // Set the first alternative entry point.
-      address entry_point2 = (nm->is_compiled_by_c1() || nm->is_native_method()) ? nm->verified_entry_point() : nm->verified_value_entry_point();
-      _verified_alt1_instruction = entry_point2 + barrier_offset;
-      assert(_default_entry_instruction != _verified_alt1_instruction, "sanity");
-      _verified_alt1_guard = decode_guard_from_instruction(nm, _verified_alt1_instruction);
-
-      // If there is a second alternative entry point, set it too.
-      if (method_body != nm->verified_value_ro_entry_point() && entry_point2 != nm->verified_value_ro_entry_point()) {
-        _verified_alt2_instruction = nm->verified_value_ro_entry_point() + barrier_offset;
-        _verified_alt2_guard = decode_guard_from_instruction(nm, _verified_alt2_instruction);
-        assert(_default_entry_instruction != _verified_alt2_instruction &&
-               _verified_alt1_instruction != _verified_alt2_instruction,
-               "sanity");
-      }
-    }
-    // Perform the checking as verification.
-    err_msg msg("%s", "");
-    assert(check_barriers(msg), "%s", msg.buffer());
-  }
-
-  // Gets the value of the default entry guard.
-  // This does not consider the alternative entrypoints, as these should
-  // all be consistent. It is up to the caller to enforce this.
-  int get_default_guard_value() {
-    return AtomicAccess::load_acquire(_default_entry_guard);
-  }
-
-  // Sets the value for all barriers.
-  void set_values(int value, int bit_mask) {
-    set_value_impl(_default_entry_guard, value, bit_mask);
-    if (_verified_alt1_guard != nullptr) {
-      set_value_impl(_verified_alt1_guard, value, bit_mask);
-    }
-    if (_verified_alt2_guard != nullptr) {
-      set_value_impl(_verified_alt2_guard, value, bit_mask);
-    }
-  }
-
-  // Verifies that all potential barriers are correct.
-  bool check_barriers(err_msg& msg) {
-    // The default entry barrier should always be checked.
-    if (!check_barrier_impl(_default_entry_instruction, msg)) {
-      return false;
-    }
-    // Check the alternative entry barriers only if they are specified.
-    // Note that the guard values are already validated at construction time,
-    // if they fall out of the nmethod range, this will be caught earlier.
-    if (_verified_alt1_instruction != nullptr &&
-        !check_barrier_impl(_verified_alt1_instruction, msg)) {
-      return false;
-    }
-    if (_verified_alt2_instruction != nullptr &&
-        !check_barrier_impl(_verified_alt2_instruction, msg)) {
-      return false;
-    }
-    return true;
-  }
-
+class NativeNMethodEntryBarrier {
 private:
-  // Sets the value for a single barrier.
-  void set_value_impl(int* guard, int value, int bit_mask) {
+  address   _guard_load_insn;
+  uint32_t* _guard;
+
+public:
+  NativeNMethodEntryBarrier(nmethod* nm)
+    : _guard_load_insn(nullptr),
+      _guard(nullptr) {
+
+    // The default entry point has a known address, so we can calculate where
+    // the guard load is expected to be
+    _guard_load_insn = nm->code_begin() + nm->frame_complete_offset() + entry_barrier_offset(nm);
+
+    assert(NativeInstruction::is_ldrw_gpr_literal_at(_guard_load_insn),
+           "nmethod entry barrier did not start with ldrw (literal) as expected. "
+           "Addr: " PTR_FORMAT " Code: " UINT32_FORMAT,
+           p2i(_guard_load_insn),
+           nativeInstruction_at(_guard_load_insn)->encoding());
+
+    _guard = decode_guard_address_from_guard_load_insn(nm, _guard_load_insn);
+  }
+
+  uint32_t get_value() {
+    return AtomicAccess::load_acquire(_guard);
+  }
+
+  void set_value(uint32_t value, uint32_t bit_mask) {
     if (bit_mask == ~0) {
       AtomicAccess::release_store(guard, value);
       return;
@@ -199,19 +132,6 @@ private:
       if (v == old_value) break;
       old_value = v;
     }
-  }
-
-  // Checks the validity of a single barrier.
-  // The first instruction of the nmethod entry barrier is an ldrw (literal)
-  // instruction. Verify that it's really there, so the offsets are not skewed.
-  bool check_barrier_impl(address& instruction, err_msg& msg) {
-    NativeInstruction* ni = nativeInstruction_at(instruction);
-    if (!ni->is_ldrw_gpr_literal()) {
-      msg.print("Nmethod entry barrier did not start with ldrw (literal) as expected. "
-              "Addr: " PTR_FORMAT " Code: " UINT32_FORMAT, p2i(instruction), ni->encoding());
-      return false;
-    }
-    return true;
   }
 };
 
@@ -274,8 +194,8 @@ void BarrierSetNMethod::set_guard_value(nmethod* nm, int value, int bit_mask) {
   // stub.
   MACOS_AARCH64_ONLY(ThreadWXEnable wx(WXWrite, Thread::current()));
 
-  NativeNMethodBarrier barrier(nm);
-  barrier.set_values(value, bit_mask);
+  NativeNMethodEntryBarrier barrier(nm);
+  barrier.set_value(value, bit_mask);
 }
 
 int BarrierSetNMethod::guard_value(nmethod* nm) {
@@ -283,6 +203,6 @@ int BarrierSetNMethod::guard_value(nmethod* nm) {
     return disarmed_guard_value();
   }
 
-  NativeNMethodBarrier barrier(nm);
-  return barrier.get_default_guard_value();
+  NativeNMethodEntryBarrier barrier(nm);
+  return barrier.get_value();
 }

@@ -113,4 +113,17 @@ using MacroAssembler::null_check;
 
   void load_parameter(int offset_in_words, Register reg);
 
+  Label* entry_barrier_guard();
+
+  int scalarized_entry(const CompiledEntrySignature* ces, int frame_size_in_bytes, int bang_size_in_bytes,
+                       int sp_offset_for_orig_pc, Label& verified_value_entry_label, bool is_value_ro_entry,
+                       bool for_native_wrapper = false) {
+    return MacroAssembler::scalarized_entry_impl(ces, frame_size_in_bytes, bang_size_in_bytes,
+                                                 sp_offset_for_orig_pc, verified_value_entry_label,
+                                                 is_value_ro_entry, for_native_wrapper,
+                                                 entry_barrier_guard());
+  }
+
+  void build_osr_frame(int frame_size_in_bytes, int bang_size_in_bytes);
+
 #endif // CPU_AARCH64_C1_MACROASSEMBLER_AARCH64_HPP

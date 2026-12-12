@@ -1743,8 +1743,9 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
 
   Label exception_pending;
   Label verified_value_entry;
+  Label entry_barrier_guard;
   CodeOffsets offsets;
-  emit_std_entries(masm, method, oop_maps, stack_size, receiver, verified_value_entry, offsets);
+  emit_std_entries(masm, method, oop_maps, stack_size, receiver, verified_value_entry, offsets, &entry_barrier_guard);
 
   // If we have to make this method not-entrant we'll overwrite its
   // first instruction with a jump.  For this action to be legal we
@@ -1771,7 +1772,7 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
   __ sub(sp, sp, stack_size - 2*wordSize);
 
   BarrierSetAssembler* bs = BarrierSet::barrier_set()->barrier_set_assembler();
-  bs->nmethod_entry_barrier(masm, nullptr /* slow_path */, nullptr /* continuation */, nullptr /* guard */);
+  bs->nmethod_entry_barrier(masm, nullptr /* slow_path */, nullptr /* continuation */, &entry_barrier_guard);
 
   __ bind(verified_value_entry);
   // Frame is now completed as far as size and linkage.
@@ -2296,7 +2297,10 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
     __ far_jump(RuntimeAddress(StubRoutines::forward_exception_entry()));
   }
 
-// Code will be copied. No ICache sync required.
+  assert(!entry_barrier_guard.is_unused(), "entry barrier guard must be used");
+  masm->emit_entry_barrier_guard(entry_barrier_guard);
+
+  // Code will be copied. No ICache sync required.
   offsets.set_value(CodeOffsets::Frame_Complete, frame_complete);
   nmethod *nm = nmethod::new_native_nmethod(method,
                                             compile_id,
@@ -2322,7 +2326,7 @@ int Deoptimization::last_frame_adjust(int callee_parameters, int callee_locals) 
   return align_up(diff, 2);
 }
 
-void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& method, OopMapSet* oop_maps, int stack_size, Register receiver, Label& verified_value_entry, CodeOffsets& offsets) {
+void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& method, OopMapSet* oop_maps, int stack_size, Register receiver, Label& verified_value_entry, CodeOffsets& offsets, Label* entry_barrier_guard) {
   if (method()->has_scalarized_args()) {
     assert(ValueTypePassFieldsAsArgs, "must be");
     CompiledEntrySignature ces(method());
@@ -2342,21 +2346,14 @@ void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& m
     // VIEP_RO: pack all value parameters, except the receiver
     if (ro_entry_type == CodeOffsets::Verified_Value_Entry_RO) {
       offsets.set_value(CodeOffsets::Verified_Value_Entry_RO, __ offset());
-      // Entry point emitted in generate_native_wrapper() right after this call starts with a nop (see comment there).
-      // Add one here as well because the runtime logic for nmethod barriers expect all barriers in a nmethod to be at
-      // an identical offset of their entry point.
-      __ nop();
       assert(!(VM_Version::supports_fast_class_init_checks() && method->needs_clinit_barrier()), "");
-      int offset = __ scalarized_entry(&ces, stack_size, stack_size, -1, verified_value_entry, true, true);
+      int offset = __ scalarized_entry_impl(&ces, stack_size, stack_size, -1, verified_value_entry, true, true, entry_barrier_guard);
       OopMap* oop_map = new OopMap(0, 0);
       oop_maps->add_gc_map(offset, oop_map);
     }
     // VEP: pack all value parameters
     __ align(CodeEntryAlignment);
     offsets.set_value(CodeOffsets::Verified_Entry, __ offset());
-    // Same as above: all nmethod barriers need to be an identical offset from their entry point. If one has a nop, they
-    // all need one.
-    __ nop();
     if (method->needs_clinit_barrier()) {
       assert(VM_Version::supports_fast_class_init_checks(), "sanity");
       Label L_skip_barrier;
@@ -2366,7 +2363,7 @@ void SharedRuntime::emit_std_entries(MacroAssembler* masm, const methodHandle& m
 
       __ bind(L_skip_barrier);
     }
-    int offset = __ scalarized_entry(&ces, stack_size, stack_size, -1, verified_value_entry, false, true);
+    int offset = __ scalarized_entry_impl(&ces, stack_size, stack_size, -1, verified_value_entry, false, true, entry_barrier_guard);
     OopMap* oop_map = new OopMap(0, 0);
     oop_maps->add_gc_map(offset, oop_map);
 

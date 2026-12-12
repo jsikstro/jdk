@@ -128,6 +128,15 @@ class MacroAssembler: public Assembler {
  public:
   MacroAssembler(CodeBuffer* code) : Assembler(code) {}
 
+  void emit_entry_barrier_guard(Label& guard) {
+    if (guard.is_unused()) {
+      return;
+    }
+    align(4);
+    bind(guard);
+    emit_int32(0);
+  }
+
  // These routines should emit JVMTI PopFrame and ForceEarlyReturn handling code.
  // The implementation is only non-empty for the InterpreterMacroAssembler,
  // as only the interpreter handles PopFrame and ForceEarlyReturn requests.
@@ -1542,6 +1551,10 @@ public:
   void adrp(Register reg1, const Address &dest, uint64_t &byte_offset);
 
   void verified_entry(Compile* C, int sp_inc, bool do_stack_bang = true);
+
+  int scalarized_entry_impl(const CompiledEntrySignature* ces, int frame_size_in_bytes, int bang_size_in_bytes,
+                            int sp_offset_for_orig_pc, Label& verified_value_entry_label, bool is_value_ro_entry,
+                            bool for_native_wrapper, Label* guard);
 
   // Value type specific methods
   #include "asm/macroAssembler_common.hpp"

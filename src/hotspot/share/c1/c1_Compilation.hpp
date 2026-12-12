@@ -25,6 +25,7 @@
 #ifndef SHARE_C1_C1_COMPILATION_HPP
 #define SHARE_C1_C1_COMPILATION_HPP
 
+#include "asm/assembler.hpp"
 #include "ci/ciEnv.hpp"
 #include "ci/ciMethodData.hpp"
 #include "code/exceptionHandlerTable.hpp"
@@ -95,6 +96,7 @@ class Compilation: public StackObj {
   LinearScan*        _allocator;
   CodeOffsets        _offsets;
   CodeBuffer         _code;
+  Label              _entry_barrier_guard;
   bool               _has_access_indexed;
   int                _interpreter_frame_size; // Stack space needed in case of a deoptimization
   int                _immediate_oops_patched;
@@ -154,6 +156,7 @@ class Compilation: public StackObj {
   IR* hir() const                                { return _hir; }
   FrameMap* frame_map() const                    { return _frame_map; }
   CodeBuffer* code()                             { return &_code; }
+  Label* entry_barrier_guard()                   { return &_entry_barrier_guard; }
   C1_MacroAssembler* masm() const                { return _masm; }
   CodeOffsets* offsets()                         { return &_offsets; }
   Arena* arena()                                 { return _arena; }

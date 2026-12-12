@@ -49,7 +49,7 @@ void C2SafepointPollStub::emit(C2_MacroAssembler& masm) {
 }
 
 int C2EntryBarrierStub::max_size() const {
-  return 24;
+  return 20;
 }
 
 void C2EntryBarrierStub::emit(C2_MacroAssembler& masm) {
@@ -57,9 +57,6 @@ void C2EntryBarrierStub::emit(C2_MacroAssembler& masm) {
   __ lea(rscratch1, RuntimeAddress(StubRoutines::method_entry_barrier()));
   __ blr(rscratch1);
   __ b(continuation());
-
-  __ bind(guard());
-  __ emit_int32(0);   // nmethod guard value
 }
 
 #undef __

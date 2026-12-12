@@ -314,6 +314,9 @@ void Compilation::emit_code_epilog(LIR_Assembler* assembler) {
   // Emit the handler to remove the activation from the stack and
   // dispatch to the caller.
   offsets()->set_value(CodeOffsets::UnwindHandler, assembler->emit_unwind_handler());
+
+  // Emit the out-of-line nmethod entry barrier guard, if it is used.
+  AARCH64_ONLY(assembler->masm()->emit_entry_barrier_guard(*entry_barrier_guard()));
 }
 
 
@@ -580,6 +583,7 @@ Compilation::Compilation(AbstractCompiler* compiler, ciEnv* env, ciMethod* metho
 , _exception_info_list(nullptr)
 , _allocator(nullptr)
 , _code(buffer_blob)
+, _entry_barrier_guard()
 , _has_access_indexed(false)
 , _interpreter_frame_size(0)
 , _immediate_oops_patched(0)

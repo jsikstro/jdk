@@ -297,19 +297,17 @@ void BarrierSetAssembler::clear_patching_epoch() {
 }
 
 void BarrierSetAssembler::nmethod_entry_barrier(MacroAssembler* masm, Label* slow_path, Label* continuation, Label* guard) {
-  BarrierSetNMethod* bs_nm = BarrierSet::barrier_set()->barrier_set_nmethod();
+  BarrierSetNMethod* const bs_nm = BarrierSet::barrier_set()->barrier_set_nmethod();
+  const NMethodPatchingType patching_type = nmethod_patching_type();
+  assert(guard != nullptr, "All guards are emitted out-of-line/externally on AArch64");
 
-  Label local_guard;
+  const bool inline_slow_path = slow_path == nullptr;
+
   Label skip_barrier;
-  NMethodPatchingType patching_type = nmethod_patching_type();
 
-  if (slow_path == nullptr) {
-    guard = &local_guard;
-  }
-
-  // If the slow path is out of line in a stub, we flip the condition
-  Assembler::Condition condition = slow_path == nullptr ? Assembler::EQ : Assembler::NE;
-  Label& barrier_target = slow_path == nullptr ? skip_barrier : *slow_path;
+  // If the slow path is out-of-line in a stub, we flip the condition
+  Assembler::Condition const condition = inline_slow_path ? Assembler::EQ : Assembler::NE;
+  Label& barrier_target = inline_slow_path ? skip_barrier : *slow_path;
 
   __ ldrw(rscratch1, *guard);
 
@@ -349,14 +347,9 @@ void BarrierSetAssembler::nmethod_entry_barrier(MacroAssembler* masm, Label* slo
   }
   __ br(condition, barrier_target);
 
-  if (slow_path == nullptr) {
+  if (inline_slow_path) {
     __ lea(rscratch1, RuntimeAddress(StubRoutines::method_entry_barrier()));
     __ blr(rscratch1);
-    __ b(skip_barrier);
-
-    __ bind(local_guard);
-
-    __ emit_int32(0);   // nmethod guard value. Skipped over in common case.
   } else {
     __ bind(*continuation);
   }

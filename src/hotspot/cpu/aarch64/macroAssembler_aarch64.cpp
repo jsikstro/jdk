@@ -8136,6 +8136,16 @@ int MacroAssembler::scalarized_entry(const CompiledEntrySignature* ces, int fram
                                      int bang_size_in_bytes, int sp_offset_for_orig_pc,
                                      Label& verified_value_entry_label, bool is_value_ro_entry,
                                      bool for_native_wrapper) {
+  // All AArch64 callers must provide the compilation unit's entry barrier
+  // guard through scalarized_entry_impl().
+  ShouldNotReachHere();
+  return 0;
+}
+
+int MacroAssembler::scalarized_entry_impl(const CompiledEntrySignature* ces, int frame_size_in_bytes,
+                                          int bang_size_in_bytes, int sp_offset_for_orig_pc,
+                                          Label& verified_value_entry_label, bool is_value_ro_entry,
+                                          bool for_native_wrapper, Label* guard) {
   assert(ValueTypePassFieldsAsArgs, "sanity");
   // Make sure there is enough stack space for this method's activation.
   assert(bang_size_in_bytes >= frame_size_in_bytes, "stack bang size incorrect");
@@ -8165,7 +8175,7 @@ int MacroAssembler::scalarized_entry(const CompiledEntrySignature* ces, int fram
   // The runtime call might safepoint, make sure nmethod entry barrier is executed
   BarrierSetAssembler* bs = BarrierSet::barrier_set()->barrier_set_assembler();
   // C1/native code is not hot enough to micro optimize the nmethod entry barrier with an out-of-line stub
-  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, nullptr /* guard */);
+  bs->nmethod_entry_barrier(this, nullptr /* slow_path */, nullptr /* continuation */, guard);
 
   mov_metadata(r19, ces->method());
   if (is_value_ro_entry) {

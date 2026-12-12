@@ -64,9 +64,12 @@ void C2_MacroAssembler::entry_barrier() {
     Compile::current()->output()->add_stub(stub);
     slow_path = &stub->entry();
     continuation = &stub->continuation();
-    guard = &stub->guard();
+
+    // The guard word is stored in the output phase
+    guard = Compile::current()->output()->entry_barrier_guard();
   }
-  // In the C2 code, we move the non-hot part of nmethod entry barriers out-of-line to a stub.
+
+  // In the C2 code, we move the non-hot part of nmethod entry barriers out-of-line to a stub
   bs->nmethod_entry_barrier(this, slow_path, continuation, guard);
 }
 

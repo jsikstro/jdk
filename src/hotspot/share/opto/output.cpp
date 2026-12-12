@@ -209,6 +209,7 @@ public:
 PhaseOutput::PhaseOutput()
   : Phase(Phase::Output),
     _code_buffer("Compile::Fill_buffer"),
+    _entry_barrier_guard(),
     _first_block_size(0),
     _handler_table(),
     _inc_table(),
@@ -1905,6 +1906,9 @@ void PhaseOutput::fill_buffer(C2_MacroAssembler* masm, uint* blk_starts) {
   assert(masm->inst_mark() == nullptr, "should be.");
   _stub_list.emit(*masm);
   if (C->failing())  return;
+
+  // Emit the out-of-line nmethod entry barrier guard, if it is used.
+  AARCH64_ONLY(masm->emit_entry_barrier_guard(*entry_barrier_guard()));
 
 #ifndef PRODUCT
   // Information on the size of the method, without the extraneous code
